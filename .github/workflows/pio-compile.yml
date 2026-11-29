@@ -27,6 +27,11 @@ on:
         description: PlatformIO Core 版本（例如 6.1.18），留空则安装最新版
         required: false
         type: string
+      allow_remote_platform:
+        description: 允许 platformio.ini 使用远程平台地址或 extra_scripts/platform_packages（默认关闭）
+        required: false
+        default: false
+        type: boolean
 
 run-name: >-
   Arduino compile • ${{ inputs.request_id }}
@@ -106,13 +111,18 @@ jobs:
             echo "framework 必须包含 arduino" >&2
             exit 1
           fi
-          if grep -qE '^[[:space:]]*(extra_scripts|platform_packages)[[:space:]]*=' "$project_dir/platformio.ini"; then
-            echo "platformio.ini 不允许包含 extra_scripts / platform_packages" >&2
-            exit 1
-          fi
-          if grep -vE '^[[:space:]]*[;#]' "$project_dir/platformio.ini" | grep -qE 'https?://'; then
-            echo "platformio.ini 不允许包含远程地址，请使用 registry 名称与版本号" >&2
-            exit 1
+          allow_remote="$(jq -r '.inputs.allow_remote_platform // false' "$event_path")"
+          if [[ "$allow_remote" == "true" ]]; then
+            echo "::warning title=allow_remote_platform::已显式开启，跳过 extra_scripts / platform_packages / 远程地址 检查"
+          else
+            if grep -qE '^[[:space:]]*(extra_scripts|platform_packages)[[:space:]]*=' "$project_dir/platformio.ini"; then
+              echo "platformio.ini 不允许包含 extra_scripts / platform_packages" >&2
+              exit 1
+            fi
+            if grep -vE '^[[:space:]]*[;#]' "$project_dir/platformio.ini" | grep -qE 'https?://'; then
+              echo "platformio.ini 不允许包含远程地址，请使用 registry 名称与版本号" >&2
+              exit 1
+            fi
           fi
 
           echo "platformio.ini bytes: $(wc -c < "$project_dir/platformio.ini")"
